@@ -1,19 +1,172 @@
-create database banco_financeiro;
 use `banco_financeiro`;
 
-drop table if exists Transacoes;
-drop table if exists ClientesContas;
-drop table if exists ClientesEnderecos;
-drop table if exists AgenciasEnderecos;
-drop table if exists Cartoes;
-drop table if exists ContasCorrentes;
-drop table if exists ContasPoupancas;
-drop table if exists Contas;
-drop table if exists Clientes;
-drop table if exists Agencias;
-drop table if exists Enderecos;
+-- Mini Projeto: Heloisa Colatto Polese 3º Período
+
+-- Tema do banco:
+	-- Sistema bancário
+
+-- Tabelas Principais:
+	-- Clientes, Contas, Agencias e Transacoes
+	
+-- Relacionamentos
+	-- Uma Agencia possui Contas (1:0*)
+	-- Uma Conta efetua zero ou varias transacoes (1:0*)
+	-- Uma Conta pode possuir zero ou vários Cartoes (1:0*)
+	-- Uma Conta pode ser Corrente (1:0..1)
+	-- Uma Conta pode ser Poupança (1:0..1)
+	-- Um Cliente pode ter várias Contas e uma Conta pode ter vários Clientes (tabela associativa ClientesContas)
+	-- Um Cliente pode ter vários Endereços e um Endereço pode ter vários Clientes (tabela associativa ClientesEnderecos)
+	-- Uma Agencia pode ter vários Enderecos e um Endereço pode ter várias Agencias (tabela associativa AgenciasEnderecos)
+
+-- Objetivo do sistema:
+	-- Gerenciar clientes, contas bancárias e transações
+	-- permite consultas para análise de dados financeiros
+
+-- CONSULTAS
 
 
+	-- Titulo: Clientes com saldo acima de 2000
+	-- Retorno: nome e saldo de Clientes que possuem saldo na Conta maior que 2000.00
+	-- Tipo consulta: SELECT com JOIN
+
+		select c.nome, co.saldo
+		from Clientes c
+		inner join ClientesContas ca
+			on c.id_cliente = ca.id_cliente
+		inner join Contas co
+			on co.id_conta = ca.id_conta
+			where co.saldo > 2000.00;
+			
+	-- Titulo: Clientes que moram em Linhares
+	-- Retorno: Clientes que moram na cidade de Linhares
+	-- Tipo consulta: Subconsulta
+
+		select c.nome
+		from Clientes c
+		where c.id_cliente in(
+			select ce.id_cliente
+			from Clientesenderecos ce
+			where ce.id_endereco in(
+				select e.id_endereco
+				from Enderecos e
+				where cidade = 'Linhares'
+		));
+
+	-- Titulo: Clientes com limite de Conta Corrente maior que 1000
+	-- Retorno: mostra o nome dos clientes que possuem o limite da conta corrente maior que 1000
+	-- Tipo consulta: Subconsulta Correlacionada
+
+		select c.nome
+		from Clientes c
+		where(
+		select ct.limite
+		from  Contascorrentes ct
+		inner join Contas co
+			on co.id_conta = ct.id_conta
+		inner join ClientesContas cc
+			on cc.id_conta = co.id_conta
+		where cc.id_cliente = c.id_cliente
+		)>1000;
+
+	-- Titulo: Clientes com nome iniciado por F (em maiúsculo)
+	-- Retorno: nome dos clientes em maiúsculo que começam com a letra F
+	-- Tipo consulta: Função de string
+
+		select upper(c.nome) as nome, data_nascimento
+		from Clientes c
+		where c.nome like 'F%';
+
+	-- Titulo: Clientes com contas abertas após 2023
+	-- Retorno: nome e a data de abertura da conta dos clientes que possuem a data de abertura da conta maior que 2023
+	-- Tipo consulta: Função de data
+
+		select c.nome, co.data_abertura
+		from Clientes c
+		inner join ClientesContas cc
+			on cc.id_cliente = c.id_cliente
+		inner join Contas co
+			on co.id_conta = cc.id_conta 
+			and year(co.data_abertura) > 2023;
+
+	-- Titulo:  saldo por cliente
+	-- Retorno: Mostra cada cliente e o maior saldo que ele possui entre suas contas
+	-- Tipo consulta: Função Agragada
+
+
+		select c.nome, max(saldo) as maiorSaldo
+		from Clientes c
+		inner join ClientesContas cc
+			on cc.id_cliente = c.id_cliente
+		inner join Contas co
+			on co.id_conta = cc.id_conta
+		group by c.id_cliente, c.nome;
+
+	-- Titulo: Total de valores de transações por cliente
+	-- Retorno: mostra o nome e o valor total de transacoes que um cliente ja fez
+	-- Tipo consulta: Group by
+
+		select c.nome, sum(t.valor) as total
+		from Clientes c
+		inner join ClientesContas ce
+			on ce.id_cliente = c.id_cliente
+		inner join Contas co
+			on co.id_conta = ce.id_conta
+		inner join Transacoes t
+			on t.id_conta_origem = co.id_conta 
+			group by c.id_cliente, c.nome;
+
+	-- Titulo: Clientes com mais de 3 transações
+	-- Retorno: Mostra o cliente e o total de transacoes que ele ja fez
+	-- Tipo consulta: Having
+
+		select c.nome, count(valor) as totalTransacoes
+		from Clientes c
+		inner join ClientesContas ce
+			on ce.id_cliente = c.id_cliente
+		inner join Contas co 
+			on co.id_conta = ce.id_conta
+		inner join Transacoes t
+			on co.id_conta = t.id_conta_origem
+			group by  c.id_cliente,c.nome
+			having totalTransacoes > 3;
+
+	-- Titulo: Clientes com saldo acima da média
+	-- Retorno: Clientes que possuem o saldo acima da media de saldos das Contas
+	-- Tipo consulta: CTE
+
+		with media_salario as(
+		select avg(saldo) as media
+		from Contas
+		)
+
+		select c.nome,co.saldo,media
+		from Clientes c
+		inner join ClientesContas cc
+			on cc.id_cliente = c.id_cliente
+		inner join Contas co
+			on co.id_conta = cc.id_conta
+		cross join media_salario 	-- cross join associa o valor da media a cada linha
+			where saldo > media;
+		
+	-- Titulo: Top 2 clientes com maior rendimento na poupança
+	-- Retorno: nome e rendimento dos 2 clientes que possuem maior rendimento na conta Poupança
+	-- Tipo consulta: Consulta com ranking (ORDER BY + LIMIT ou similar)	
+
+		select c.nome, cp.rendimento 
+		from Clientes c
+		inner join ClientesContas cc
+			on  cc.id_cliente = c.id_cliente
+		inner join Contas co
+			on co.id_conta = cc.id_conta
+		inner join ContasPoupancas cp
+			on co.id_conta = cp.id_conta
+			order by rendimento desc
+			limit 2; 	-- mostra os dois primeiros resultados (os que tem maior rendimento)
+
+
+
+
+drop table Enderecos;
 create table Enderecos(
 id_endereco int unsigned not null auto_increment,
 rua varchar(30),
@@ -71,13 +224,14 @@ id_endereco int unsigned not null,
 create table Contas(
 id_conta int unsigned not null auto_increment,
 numero_conta int,
-saldo decimal(10,2),
+saldo int,
 data_abertura date,
 id_agencia int unsigned not null,
 	constraint id_contas_pk primary key (id_conta),
 	constraint id_agencia_conta_fk foreign key (id_agencia)
 		references Agencias (id_agencia)
 )engine = innodb;
+
 
 create table ClientesContas(
 id_cliente int unsigned not null,
@@ -94,7 +248,7 @@ tipo_relacao varchar(30),
 create table Transacoes(
 id_transacao int unsigned not null auto_increment,
 tipo varchar(30),
-valor decimal(10,2),
+valor int,
 data_transacao date,
 id_conta_origem int unsigned not null,
 id_conta_destino int unsigned not null,
@@ -113,7 +267,7 @@ numero varchar(16),
 validade date,
 
 	constraint id_cartao_pk primary key (id_cartao),
-	constraint id_conta_cartao_fk foreign key (id_conta)
+	constraint id_conta_catao_fk foreign key (id_conta)
 		references Contas (id_conta)
 )engine=innodb;
 
@@ -247,16 +401,20 @@ insert into ClientesContas values
 
 insert into Transacoes (tipo,valor,data_transacao,id_conta_origem,id_conta_destino) values
 ('transferencia',100,'2024-02-01',1,2),
+('transferencia',2000,'2024-02-01',1,4),
+('transferencia',30,'2024-02-01',1,5),
 ('transferencia',200,'2024-02-02',2,3),
 ('transferencia',150,'2024-02-03',3,4),
 ('transferencia',300,'2024-02-04',4,5),
 ('transferencia',250,'2024-02-05',5,6),
 ('transferencia',120,'2024-02-06',6,7),
+('transferencia',3000,'2024-02-06',6,8),
 ('transferencia',80,'2024-02-07',7,8),
 ('transferencia',90,'2024-02-08',8,9),
 ('transferencia',110,'2024-02-09',9,10),
 ('transferencia',50,'2024-02-10',10,11),
 ('transferencia',70,'2024-02-11',11,12),
+('transferencia',400,'2024-02-11',11,15),
 ('transferencia',130,'2024-02-12',12,13),
 ('transferencia',170,'2024-02-13',13,14),
 ('transferencia',210,'2024-02-14',14,15),
@@ -290,3 +448,26 @@ insert into Cartoes (id_conta,numero,validade) values
 (19,'1111222233330019','2028-01-01'),
 (20,'1111222233330020','2028-01-01');
 
+insert into ContasCorrentes (id_conta, limite, taxa_manutencao) values
+(1, 500, 20),
+(2, 1000, 25),
+(3, 800, 18),
+(4, 1500, 30),
+(5, 1200, 22),
+(6, 600, 15),
+(7, 400, 10),
+(8, 700, 17),
+(9, 900, 19),
+(10, 300, 12);
+
+insert into ContasPoupancas (id_conta, rendimento, data_aniversario) values
+(11, 5, '2024-02-01'),
+(12, 6, '2024-02-02'),
+(13, 5, '2024-02-03'),
+(14, 7, '2024-02-04'),
+(15, 6, '2024-02-05'),
+(16, 4, '2024-02-06'),
+(17, 3, '2024-02-07'),
+(18, 5, '2024-02-08'),
+(19, 6, '2024-02-09'),
+(20, 4, '2024-02-10');
